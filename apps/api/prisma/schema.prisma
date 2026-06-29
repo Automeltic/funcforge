@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  users        User[]
+  credentials  CloudCredential[]
+  projects     Project[]
+  functions    Function[]
+  pipelines    Pipeline[]
+  metrics      MetricPoint[]
+}
+
+model User {
+  id             String   @id @default(uuid())
+  orgId          String
+  email          String   @unique
+  passwordHash   String
+  role           String   @default("member")
+  createdAt      DateTime @default(now())
+
+  organization   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model CloudCredential {
+  id              String   @id @default(uuid())
+  orgId           String
+  provider        String
+  encryptedPayload String
+  createdAt       DateTime @default(now())
+
+  organization    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, provider])
+  @@index([orgId])
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  functions    Function[]
+
+  @@index([orgId])
+}
+
+model Function {
+  id               String          @id @default(uuid())
+  orgId            String
+  projectId        String?
+  name             String
+  runtime          String
+  cloudTarget      String
+  currentVersionId String?
+  createdAt        DateTime         @default(now())
+
+  organization     Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project          Project?         @relation(fields: [projectId], references: [id])
+  versions         FunctionVersion[]
+  deployments      Deployment[]
+  metrics          MetricPoint[]
+
+  @@index([orgId])
+  @@index([projectId])
+}
+
+model FunctionVersion {
+  id         String   @id @default(uuid())
+  functionId String
+  versionTag String
+  code       String
+  config     String
+  status     String   @default("active")
+  createdAt  DateTime @default(now())
+
+  function    Function     @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  deployments Deployment[]
+
+  @@unique([functionId, versionTag])
+  @@index([functionId])
+}
+
+model Deployment {
+  id                String    @id @default(uuid())
+  functionId        String
+  versionId         String
+  environment       String
+  status            String    @default("queued")
+  cloudDeploymentId String?
+  errorMessage      String?
+  rollbackOnError   Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+
+  function Function         @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  version  FunctionVersion  @relation(fields: [versionId], references: [id])
+
+  @@index([functionId])
+}
+
+model Pipeline {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  graph     String
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model MetricPoint {
+  id          String   @id @default(uuid())
+  orgId       String
+  functionId  String
+  timestamp   DateTime
+  invocations Int      @default(0)
+  errors      Int      @default(0)
+  coldStarts  Int      @default(0)
+  durationMs  Float    @default(0)
+  costUsd     Float    @default(0)
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  function     Function     @relation(fields: [functionId], references: [id], onDelete: Cascade)
+
+  @@index([functionId, timestamp])
+  @@index([orgId])
+}
